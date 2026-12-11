@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Live2D-Style Rig Viewer</title>
+<style>
+  :root {
+    --bg-root: #0d0f15;
+    --bg-bar: rgba(18, 21, 30, 0.94);
+    --bg-panel: rgba(18, 21, 30, 0.92);
+    --bg-card: rgba(255, 255, 255, 0.032);
+    --border: rgba(255, 255, 255, 0.09);
+    --accent: #f45ca8;
+    --accent-2: #a855f7;
+    --accent-soft: rgba(244, 92, 168, 0.22);
+    --text: #eef1f8;
+    --muted: #8f9bb3;
+    --green: #34d399;
+    --red: #f43f5e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg-root);
+    color: var(--text);
+    user-select: none;
+  }
+
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.28); }
+
+  body.bg-transparent { background: transparent !important; }
+  body.bg-transparent.show-checker #stage-wrap {
+    background-image:
+      linear-gradient(45deg, #222633 25%, transparent 25%),
+      linear-gradient(-45deg, #222633 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #222633 75%),
+      linear-gradient(-45deg, transparent 75%, #222633 75%);
+    background-size: 24px 24px;
+    background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    background-color: #171a24;
+  }
+  body.bg-black #stage-wrap { background: #000; }
+  body.bg-green #stage-wrap { background: #00ff00; }
+  body.bg-sky #stage-wrap {
+    background: radial-gradient(circle at 50% 42%, #221d36 0%, #0b0d13 100%);
+  }
+
+  body.obs-clean #topbar,
+  body.obs-clean #left-panel,
+  body.obs-clean #right-panel,
+  body.obs-clean #hud-left,
+  body.obs-clean #hud-fps {
+    display: none !important;
+  }
+
+  #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+
+  #topbar {
+    height: 44px; flex-shrink: 0;
+    background: var(--bg-bar);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; gap: 8px; z-index: 30;
+  }
+  .tb-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .brand {
+    font-size: 13px; font-weight: 700; letter-spacing: 0.4px;
+    display: flex; align-items: center; gap: 7px; white-space: nowrap;
+  }
+  .brand-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 8px var(--accent);
+  }
+  .tb-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+  .tb-btn {
+    padding: 5px 9px; border-radius: 6px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.04);
+    color: #dbe1ee; font-size: 11.5px; cursor: pointer; white-space: nowrap;
+    transition: background 0.14s, border-color 0.14s, color 0.14s;
+  }
+  .tb-btn:hover { background: rgba(255,255,255,0.11); color: #fff; }
+  .tb-btn.active {
+    background: var(--accent-soft); border-color: var(--accent); color: #fff; font-weight: 600;
+  }
+  .tb-btn.rec { border-color: rgba(244, 63, 94, 0.45); color: #fda4af; }
+  .tb-btn.rec:hover { background: rgba(244, 63, 94, 0.22); color: #fff; }
+  .tb-btn.rec.recording {
+    background: var(--red); border-color: var(--red); color: #fff; font-weight: 700;
+    animation: pulseRec 1.1s infinite;
+  }
+  @keyframes pulseRec {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(244,63,94,0.6); }
+    50% { box-shadow: 0 0 12px 2px rgba(244,63,94,0.85); }
+  }
+
+  #workspace { flex: 1; display: flex; min-height: 0; position: relative; }
+
+  #left-panel {
+    width: 236px; flex-shrink: 0;
+    background: var(--bg-panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto;
+    padding: 10px; gap: 10px;
+    transition: width 0.2s, padding 0.2s, opacity 0.18s;
+  }
+  #right-panel {
+    width: 312px; flex-shrink: 0;
+    background: var(--bg-panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto;
+    padding: 10px 11px 18px; gap: 10px;
+    transition: width 0.2s, padding 0.2s, opacity 0.18s;
+  }
+  #app.panels-hidden #left-panel,
+  #app.panels-hidden #right-panel {
+    width: 0; padding: 0; opacity: 0; overflow: hidden; border: none;
+  }
+
+  #stage-wrap {
+    flex: 1; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; cursor: grab;
+  }
+  #stage-wrap.panning { cursor: grabbing; }
+
+  #canvas-transform {
+    position: relative;
+    height: min(92%, 100%);
+    aspect-ratio: 864 / 1152;
+    max-width: 96%;
+    transform-origin: center center;
+    will-change: transform;
+  }
+  #canvas-box {
+    position: relative; width: 100%; height: 100%;
+    border-radius: 10px; overflow: hidden;
+    box-shadow: 0 24px 68px rgba(0,0,0,0.52);
+  }
+  body.bg-transparent #canvas-box,
+  body.bg-green #canvas-box { border-radius: 0; box-shadow: none; }
+
+  canvas#gl-canvas, canvas#debug-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  }
+  canvas#debug-canvas { pointer-events: none; display: none; }
+
+  #hud-fps {
+    position: absolute; top: 12px; left: 12px;
+    padding: 4px 10px; border-radius: 6px;
+    background: rgba(12, 15, 22, 0.78);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    color: var(--green);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 12px; font-weight: 700; pointer-events: none;
+  }
+  #hud-left {
+    position: absolute; left: 12px; bottom: 12px;
+    padding: 7px 10px; border-radius: 8px;
+    background: rgba(12, 15, 22, 0.72);
+    border: 1px solid var(--border);
+    font-size: 11px; line-height: 1.55; color: var(--muted);
+    pointer-events: none;
+  }
+  #hud-left b { color: #d8deec; }
+
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 9px; padding: 9px 10px;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .card-title {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.7px;
+    color: var(--accent); text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card-sub { font-size: 10px; color: var(--muted); font-weight: 500; text-transform: none; letter-spacing: 0; }
+
+  .pill-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .pill-btn {
+    padding: 6px 6px; border-radius: 6px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.04);
+    color: #d7deed; font-size: 11.5px; cursor: pointer; text-align: center;
+    transition: all 0.14s;
+  }
+  .pill-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+  .pill-btn.active {
+    background: var(--accent-soft); border-color: var(--accent); color: #fff; font-weight: 600;
+  }
+
+  .ctrl { display: flex; flex-direction: column; gap: 3px; }
+  .ctrl-row { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: #d6ddeb; }
+  .ctrl-val { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--muted); }
+  input[type="range"] { width: 100%; height: 4px; accent-color: var(--accent); cursor: pointer; }
+  select {
+    width: 100%; padding: 5px 7px; border-radius: 6px;
+    background: #131622; color: var(--text); border: 1px solid var(--border);
+    font-size: 11.5px; outline: none;
+  }
+
+  .layer-list { display: flex; flex-direction: column; gap: 4px; max-height: 230px; overflow-y: auto; padding-right: 2px; }
+  .layer-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 4px 6px; border-radius: 5px; background: rgba(255,255,255,0.025);
+    font-size: 11px; cursor: pointer;
+  }
+  .layer-item:hover { background: rgba(255,255,255,0.07); }
+  .layer-item-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .layer-item-left input { accent-color: var(--accent); cursor: pointer; }
+  .layer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d8deec; }
+  .layer-dim { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; color: var(--muted); flex-shrink: 0; }
+
+  details.card > summary {
+    cursor: pointer; list-style: none; font-size: 11px; font-weight: 700;
+    color: var(--accent); letter-spacing: 0.6px; text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  details.card > summary::after { content: "▾"; color: var(--muted); }
+  details.card[open] > summary::after { content: "▴"; }
+  .details-body { display: flex; flex-direction: column; gap: 7px; margin-top: 7px; }
+
+  .primary-btn {
+    padding: 7px 10px; border-radius: 6px; border: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  .primary-btn:hover { filter: brightness(1.08); }
+  .status-line { font-size: 10.5px; color: var(--muted); line-height: 1.45; }
+</style>
+</head>
+<body class="bg-sky show-checker">
+<div id="app">
+  <!-- TOP STUDIO BAR -->
+  <header id="topbar">
+    <div class="tb-group">
+      <div class="brand"><span class="brand-dot"></span>Live2D-Style Rig Viewer</div>
+      <div class="tb-sep"></div>
+      <button class="tb-btn active" id="btn-mouse">鼠标跟随</button>
+      <button class="tb-btn" id="btn-autodemo">自动表演</button>
+      <button class="tb-btn" id="btn-mesh">网格 & 锚点</button>
+      <button class="tb-btn" id="btn-orig">原图 50% 叠底</button>
+    </div>
+
+    <div class="tb-group">
+      <button class="tb-btn active" data-bg="sky">天空</button>
+      <button class="tb-btn" data-bg="black">纯黑</button>
+      <button class="tb-btn" data-bg="green">绿幕</button>
+      <button class="tb-btn" data-bg="transparent">透明(OBS)</button>
+      <button class="tb-btn" id="btn-obs-checker" style="display:none;">去棋盘格</button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" id="btn-reset-view">视角重置</button>
+      <button class="tb-btn" id="btn-reset-all">参数重置</button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn rec" id="btn-rec-canvas" title="直接导出 60FPS 纯净角色画布视频">● 录制角色</button>
+      <button class="tb-btn rec" id="btn-rec-screen" title="录制包含左右参数滑块的完整工作室界面">● 录制界面</button>
+      <button class="tb-btn" id="btn-toggle-panels">隐藏侧栏</button>
+    </div>
+  </header>
+
+  <!-- 3-COLUMN WORKSPACE -->
+  <div id="workspace">
+    <!-- LEFT PANEL -->
+    <aside id="left-panel">
+      <div class="card">
+        <div class="card-title"><span>表情预设</span><span class="card-sub">EXPRESSIONS</span></div>
+        <div class="pill-grid" id="expr-grid">
+          <button class="pill-btn active" data-expr="normal">通常</button>
+          <button class="pill-btn" data-expr="smile">微笑闭眼</button>
+          <button class="pill-btn" data-expr="shy">害羞脸红</button>
+          <button class="pill-btn" data-expr="wink">单眼 Wink</button>
+          <button class="pill-btn" data-expr="happy">开心说话</button>
+          <button class="pill-btn" data-expr="sleepy">小憩</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>动作预设</span><span class="card-sub">MOTIONS</span></div>
+        <div class="pill-grid" id="motion-grid">
+          <button class="pill-btn" data-motion="nod">点头</button>
+          <button class="pill-btn" data-motion="tilt">歪头</button>
+          <button class="pill-btn" data-motion="talk">说话</button>
+          <button class="pill-btn" data-motion="breeze">微风拂过</button>
+          <button class="pill-btn" data-motion="bounce">轻跳</button>
+          <button class="pill-btn" data-motion="demo">自动演示</button>
+        </div>
+      </div>
+
+      <div class="card" style="flex:1;min-height:140px;">
+        <div class="card-title"><span>部件图层 (已裁切)</span><span class="card-sub" id="layer-count">0 部件</span></div>
+        <div class="layer-list" id="layer-list"></div>
+      </div>
+
+      <div class="status-line" id="status-line">正在加载裁切纹理与 WebGL2 管线...</div>
+    </aside>
+
+    <!-- CENTER VIEWPORT -->
+    <main id="stage-wrap">
+      <div id="canvas-transform">
+        <div id="canvas-box">
+          <canvas id="gl-canvas" width="864" height="1152"></canvas>
+          <canvas id="debug-canvas" width="864" height="1152"></canvas>
+        </div>
+      </div>
+      <div id="hud-fps">-- FPS</div>
+      <div id="hud-left">
+        <b>移动鼠标</b> 2.5D 景深追踪 &nbsp;|&nbsp; <b>点击画布</b> 说话<br/>
+        <b>滚轮</b> 缩放 (<span id="hud-zoom">100%</span>) &nbsp;|&nbsp; <b>右键拖拽</b> 平移画布
+      </div>
+    </main>
+
+    <!-- RIGHT PANEL -->
+    <aside id="right-panel">
+      <div class="card">
+        <div class="card-title"><span>头・视角度</span><span class="card-sub">ANGLE</span></div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>头 X (左右)</span><span class="ctrl-val" id="v-headX">0.0°</span></div>
+          <input type="range" id="p-headX" min="-1" max="1" step="0.01" value="0" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>头 Y (上下)</span><span class="ctrl-val" id="v-headY">0.0°</span></div>
+          <input type="range" id="p-headY" min="-1" max="1" step="0.01" value="0" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>头 Z (歪头倾斜)</span><span class="ctrl-val" id="v-headZ">0.0°</span></div>
+          <input type="range" id="p-headZ" min="-1" max="1" step="0.01" value="0" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>目・表情</span><span class="card-sub">EYES & FACE</span></div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>左眼开合</span><span class="ctrl-val" id="v-eyeL">1.00</span></div>
+          <input type="range" id="p-eyeL" min="0" max="1" step="0.01" value="1" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>右眼开合</span><span class="ctrl-val" id="v-eyeR">1.00</span></div>
+          <input type="range" id="p-eyeR" min="0" max="1" step="0.01" value="1" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>视线 X</span><span class="ctrl-val" id="v-gazeX">0.00</span></div>
+          <input type="range" id="p-gazeX" min="-1" max="1" step="0.01" value="0" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>视线 Y</span><span class="ctrl-val" id="v-gazeY">0.00</span></div>
+          <input type="range" id="p-gazeY" min="-1" max="1" step="0.01" value="0" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>口型开合</span><span class="ctrl-val" id="v-mouth">0.00</span></div>
+          <input type="range" id="p-mouth" min="0" max="1" step="0.01" value="0" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>害羞腮红</span><span class="ctrl-val" id="v-blush">0.15</span></div>
+          <input type="range" id="p-blush" min="0" max="1" step="0.01" value="0.15" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>体・物理</span><span class="card-sub">BODY & PHYSICS</span></div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>体 X (重心偏移)</span><span class="ctrl-val" id="v-bodyX">0.00</span></div>
+          <input type="range" id="p-bodyX" min="-1" max="1" step="0.01" value="0" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>体 Z (躯干扭转)</span><span class="ctrl-val" id="v-bodyZ">0.00</span></div>
+          <input type="range" id="p-bodyZ" min="-1" max="1" step="0.01" value="0" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>呼吸幅度</span><span class="ctrl-val" id="v-breath">1.00</span></div>
+          <input type="range" id="p-breath" min="0" max="2" step="0.05" value="1" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>前景视差强度 (右手)</span><span class="ctrl-val" id="v-fg">1.00</span></div>
+          <input type="range" id="p-fg" min="0" max="2.5" step="0.05" value="1" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>物理总弹性</span><span class="ctrl-val" id="v-phys">1.00</span></div>
+          <input type="range" id="p-phys" min="0.2" max="2.5" step="0.05" value="1" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>高马尾摇晃</span><span class="ctrl-val" id="v-pony">1.15</span></div>
+          <input type="range" id="p-pony" min="0" max="2.5" step="0.05" value="1.15" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>右侧飘带摇晃</span><span class="ctrl-val" id="v-strap">1.20</span></div>
+          <input type="range" id="p-strap" min="0" max="2.5" step="0.05" value="1.20" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>耳坠钟摆摇晃</span><span class="ctrl-val" id="v-ear">1.10</span></div>
+          <input type="range" id="p-ear" min="0" max="2.5" step="0.05" value="1.10" />
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span>风力 (Wind)</span><span class="ctrl-val" id="v-wind">0.00</span></div>
+          <input type="range" id="p-wind" min="-1.5" max="1.5" step="0.05" value="0" />
+        </div>
+      </div>
+
+      <details class="card">
+        <summary>单图层微调与导出 JSON</summary>
+        <div class="details-body">
+          <select id="sel-layer"></select>
+          <div class="ctrl">
+            <div class="ctrl-row"><span>图层偏移 X</span><span class="ctrl-val" id="v-lx">0 px</span></div>
+            <input type="range" id="sl-lx" min="-120" max="120" step="1" value="0" />
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-row"><span>图层偏移 Y</span><span class="ctrl-val" id="v-ly">0 px</span></div>
+            <input type="range" id="sl-ly" min="-120" max="120" step="1" value="0" />
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-row"><span>图层缩放 Scale</span><span class="ctrl-val" id="v-ls">1.000</span></div>
+            <input type="range" id="sl-ls" min="0.75" max="1.25" step="0.005" value="1" />
+          </div>
+          <div class="pill-grid">
+            <button class="pill-btn" id="btn-reset-layer">重置当前层</button>
+            <button class="primary-btn" id="btn-export-json">导出 rig_config</button>
+          </div>
+        </div>
+      </details>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const W = 864, H = 1152;
+  const glCanvas = document.getElementById('gl-canvas');
+  const dbgCanvas = document.getElementById('debug-canvas');
+  const dbgCtx = dbgCanvas.getContext('2d');
+
+  // High-performance WebGL2 context (preserveDrawingBuffer: false eliminates D3D11 per-frame deep copy!)
+  const gl = glCanvas.getContext('webgl2', {
+    alpha: true,
+    premultipliedAlpha: false,
+    antialias: true,
+    depth: false,
+    stencil: false,
+    preserveDrawingBuffer: false,
+    powerPreference: 'high-performance'
+  });
+  if (!gl) { alert('当前浏览器不支持 WebGL2'); return; }
+
+  const vsSrc = `#version 300 es
+  in vec2 a_pos;
+  in vec2 a_uv;
+  uniform vec2 u_res;
+  out vec2 v_uv;
+  void main() {
+    vec2 clip = (a_pos / u_res) * 2.0 - 1.0;
+    gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+    v_uv = a_uv;
+  }`;
+
+  const fsSrc = `#version 300 es
+  precision mediump float;
+  in vec2 v_uv;
+  uniform sampler2D u_tex;
+  uniform float u_alpha;
+  out vec4 outColor;
+  void main() {
+    vec4 c = texture(u_tex, v_uv);
+    outColor = vec4(c.rgb, c.a * u_alpha);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const locPos = gl.getAttribLocation(prog, 'a_pos');
+  const locUv  = gl.getAttribLocation(prog, 'a_uv');
+  const uRes   = gl.getUniformLocation(prog, 'u_res');
+  const uTex   = gl.getUniformLocation(prog, 'u_tex');
+  const uAlpha = gl.getUniformLocation(prog, 'u_alpha');
+
+  gl.enable(gl.BLEND);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniform2f(uRes, W, H);
+  gl.uniform1i(uTex, 0);
+
+  function createTexture(source) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    return tex;
+  }
+
+  function loadImage(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Failed to load ' + url));
+      img.src = url;
+    });
+  }
+
+  // Zero-Allocation Pre-Built Mesh Slot (uploads static UV & Index buffers ONCE, uses bufferSubData for pos!)
+  const meshPool = new Map();
+  function getMeshSlot(key, rect, crop, cols, rows) {
+    let slot = meshPool.get(key);
+    if (slot) return slot;
+
+    const vCount = (cols + 1) * (rows + 1);
+    const posArr = new Float32Array(vCount * 2);
+    const uvArr  = new Float32Array(vCount * 2);
+    const baseX  = new Float32Array(vCount);
+    const baseY  = new Float32Array(vCount);
+
+    let p = 0, vi = 0;
+    for (let r = 0; r <= rows; r++) {
+      const py = rect.y + (r / rows) * rect.h;
+      const v  = (py - crop.y) / crop.h;
+      for (let c = 0; c <= cols; c++) {
+        const px = rect.x + (c / cols) * rect.w;
+        const u  = (px - crop.x) / crop.w;
+        baseX[vi] = px;
+        baseY[vi] = py;
+        posArr[p] = px; posArr[p + 1] = py;
+        uvArr[p]  = u;  uvArr[p + 1]  = v;
+        p += 2; vi++;
+      }
+    }
+
+    const idxArr = new Uint16Array(cols * rows * 6);
+    let ip = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i0 = r * (cols + 1) + c;
+        const i1 = i0 + 1;
+        const i2 = i0 + (cols + 1);
+        const i3 = i2 + 1;
+        idxArr[ip++] = i0; idxArr[ip++] = i1; idxArr[ip++] = i2;
+        idxArr[ip++] = i1; idxArr[ip++] = i3; idxArr[ip++] = i2;
+      }
+    }
+
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+
+    const posBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posArr, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(locPos);
+    gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+
+    const uvBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, uvArr, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(locUv);
+    gl.vertexAttribPointer(locUv, 2, gl.FLOAT, false, 0, 0);
+
+    const idxBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxArr, gl.STATIC_DRAW);
+
+    gl.bindVertexArray(null);
+
+    slot = { vao, posBuf, posArr, baseX, baseY, idxArr, vCount, idxCount: idxArr.length };
+    meshPool.set(key, slot);
+    return slot;
+  }
+
+  let boundTex = null;
+  function drawMeshSlot(slot, tex, alpha, debugWire) {
+    if (alpha <= 0.004) return;
+    if (boundTex !== tex) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      boundTex = tex;
+    }
+    gl.uniform1f(uAlpha, alpha);
+    gl.bindVertexArray(slot.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, slot.posBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, slot.posArr);
+    gl.drawElements(gl.TRIANGLES, slot.idxCount, gl.UNSIGNED_SHORT, 0);
+
+    if (debugWire) {
+      const pos = slot.posArr, idx = slot.idxArr;
+      dbgCtx.strokeStyle = 'rgba(244, 92, 168, 0.45)';
+      dbgCtx.lineWidth = 1;
+      dbgCtx.beginPath();
+      for (let i = 0; i < idx.length; i += 3) {
+        const a = idx[i] * 2, b = idx[i + 1] * 2, c = idx[i + 2] * 2;
+        dbgCtx.moveTo(pos[a], pos[a + 1]);
+        dbgCtx.lineTo(pos[b], pos[b + 1]);
+        dbgCtx.lineTo(pos[c], pos[c + 1]);
+        dbgCtx.closePath();
+      }
+      dbgCtx.stroke();
+    }
+  }
+
+  // Procedural soft cropped blush texture (230x145 @ 350,155)
+  function createBlushTexture() {
+    const crop = { x: 350, y: 155, w: 230, h: 145 };
+    const c = document.createElement('canvas');
+    c.width = crop.w; c.height = crop.h;
+    const ctx = c.getContext('2d');
+    const drawCheek = (cx, cy, rx, ry, rotDeg) => {
+      ctx.save();
+      ctx.translate(cx - crop.x, cy - crop.y);
+      ctx.rotate(rotDeg * Math.PI / 180);
+      ctx.scale(1, ry / rx);
+      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
+      g.addColorStop(0, 'rgba(255, 92, 138, 0.56)');
+      g.addColorStop(0.55, 'rgba(255, 118, 156, 0.26)');
+      g.addColorStop(1, 'rgba(255, 130, 165, 0.0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(236, 72, 120, 0.25)';
+      ctx.lineWidth = 2;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath(); ctx.moveTo(i * 9 - 4, -8); ctx.lineTo(i * 9 + 4, 8); ctx.stroke();
+      }
+      ctx.restore();
+    };
+    drawCheek(422, 206, 44, 24, 24);
+    drawCheek(518, 244, 34, 19, 24);
+    return { tex: createTexture(c), crop };
+  }
+
+  // Procedural soft dynamic collarbone/neck occlusion shadow texture (150x110 @ 435,332)
+  // Smooths the upper-right collarbone transition & subtly tracks head tilt for 3D depth!
+  function createCollarShadowTexture() {
+    const crop = { x: 435, y: 332, w: 150, h: 110 };
+    const c = document.createElement('canvas');
+    c.width = crop.w; c.height = crop.h;
+    const ctx = c.getContext('2d');
+
+    // Soft cast shadow from jaw/neck/collar onto upper-right collarbone hollow
+    ctx.save();
+    ctx.translate(64, 52);
+    ctx.rotate(-22 * Math.PI / 180);
+    ctx.scale(1.35, 0.72);
+    const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 46);
+    g.addColorStop(0.0, 'rgba(116, 68, 92, 0.30)');
+    g.addColorStop(0.48, 'rgba(132, 82, 106, 0.16)');
+    g.addColorStop(1.0, 'rgba(132, 82, 106, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 46, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Subtle soft edge shadow along right side of black collar opening
+    ctx.save();
+    ctx.translate(22, 36);
+    ctx.rotate(18 * Math.PI / 180);
+    const g2 = ctx.createRadialGradient(0, 0, 2, 0, 0, 28);
+    g2.addColorStop(0.0, 'rgba(92, 52, 74, 0.28)');
+    g2.addColorStop(1.0, 'rgba(92, 52, 74, 0.0)');
+    ctx.fillStyle = g2;
+    ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    return { tex: createTexture(c), crop };
+  }
+
+  // Second-order spring-damper ODE
+  class Spring {
+    constructor(stiffness = 140, damping = 10) {
+      this.x = 0; this.v = 0;
+      this.stiffness = stiffness;
+      this.damping = damping;
+    }
+    step(target, impulse, dt, elasticity) {
+      const k = this.stiffness * (0.55 + 0.45 * elasticity);
+      const c = this.damping / Math.sqrt(Math.max(0.35, elasticity));
+      const acc = -k * (this.x - target) - c * this.v + impulse;
+      this.v += acc * dt;
+      this.x += this.v * dt;
+      return this.x;
+    }
+  }
+
+  // Live parameters
+  const P = {
+    headX: 0, headY: 0, headZ: 0,
+    eyeL: 1, eyeR: 1,
+    gazeX: 0, gazeY: 0,
+    mouth: 0, blush: 0.15,
+    bodyX: 0, bodyZ: 0,
+    breath: 1.0, fg: 1.0,
+    phys: 1.0, pony: 1.15, strap: 1.20, ear: 1.10,
+    wind: 0.0
+  };
+  const TargetP = { ...P };
+
+  const state = {
+    config: null,
+    renderLayers: [],
+    textures: {},
+    origTex: null,
+    blushObj: null,
+    collarShadowObj: null,
+    visibility: {},
+    mouseFollow: true,
+    autoDemo: false,
+    demoTime: 0,
+    mouseNX: 0, mouseNY: 0,
+    activeMotion: null,
+    motionTime: 0,
+    motionDur: 0,
+    // Crisp zero-ghosting 70ms squish-and-switch blink state machine:
+    // phase: 0=open idle, 1=closing (70ms: 1.0->0.15), 2=closed hold (45ms), 3=opening rebound (85ms: 0.15->1.04->1.0)
+    blinkPhase: 0,
+    blinkT: 0,
+    blinkScale: 1.0,
+    blinkClosed: false,
+    nextBlinkIn: 2.8,
+    doubleBlink: false,
+    zoom: 1.0, panX: 0, panY: 0,
+    bgMode: 'sky',
+    pureObs: false,
+    origOverlay: false,
+    showMesh: false,
+    lastWireOn: false,
+    selectedLayerId: null,
+    prevHeadX: 0, prevHeadY: 0, prevBounceY: 0,
+    // Reinforced tail-end spring-damper physics for ponytail & right strap
+    springs: {
+      ponytail:  new Spring(108, 6.6),
+      ponytail2: new Spring(66,  5.0),
+      hairFront: new Spring(155, 10.2),
+      strap:     new Spring(135, 5.8),
+      strap2:    new Spring(82,  4.4),
+      earrings:  new Spring(210, 5.4),
+      bounceY:   new Spring(210, 12.0),
+    }
+  };
+
+  if (new URLSearchParams(location.search).get('obs') === '1') {
+    state.bgMode = 'transparent';
+    state.pureObs = true;
+    document.body.className = 'bg-transparent obs-clean';
+  }
+
+  const sliderSpecs = [
+    { key: 'headX',  fmt: v => `${(v * 30).toFixed(1)}°`, manualBreaksMouse: true },
+    { key: 'headY',  fmt: v => `${(v * 30).toFixed(1)}°`, manualBreaksMouse: true },
+    { key: 'headZ',  fmt: v => `${(v * 20).toFixed(1)}°`, manualBreaksMouse: true },
+    { key: 'eyeL',   fmt: v => v.toFixed(2) },
+    { key: 'eyeR',   fmt: v => v.toFixed(2) },
+    { key: 'gazeX',  fmt: v => v.toFixed(2), manualBreaksMouse: true },
+    { key: 'gazeY',  fmt: v => v.toFixed(2), manualBreaksMouse: true },
+    { key: 'mouth',  fmt: v => v.toFixed(2) },
+    { key: 'blush',  fmt: v => v.toFixed(2) },
+    { key: 'bodyX',  fmt: v => v.toFixed(2), manualBreaksMouse: true },
+    { key: 'bodyZ',  fmt: v => v.toFixed(2), manualBreaksMouse: true },
+    { key: 'breath', fmt: v => v.toFixed(2) },
+    { key: 'fg',     fmt: v => v.toFixed(2) },
+    { key: 'phys',   fmt: v => v.toFixed(2) },
+    { key: 'pony',   fmt: v => v.toFixed(2) },
+    { key: 'strap',  fmt: v => v.toFixed(2) },
+    { key: 'ear',    fmt: v => v.toFixed(2) },
+    { key: 'wind',   fmt: v => v.toFixed(2) }
+  ];
+  const sliderEls = {};
+  for (const s of sliderSpecs) {
+    const inp = document.getElementById('p-' + s.key);
+    const val = document.getElementById('v-' + s.key);
+    sliderEls[s.key] = { inp, val, fmt: s.fmt };
+    inp.addEventListener('input', () => {
+      const num = parseFloat(inp.value);
+      TargetP[s.key] = num; P[s.key] = num;
+      val.textContent = s.fmt(num);
+      if (s.manualBreaksMouse && state.mouseFollow) setMouseFollow(false);
+      if (state.autoDemo) setAutoDemo(false);
+    });
+  }
+
+  function syncSlidersUI() {
+    for (const s of sliderSpecs) {
+      const el = sliderEls[s.key];
+      el.inp.value = P[s.key];
+      el.val.textContent = el.fmt(P[s.key]);
+    }
+  }
+
+  const btnMouse = document.getElementById('btn-mouse');
+  const btnAutoDemo = document.getElementById('btn-autodemo');
+  const btnMesh = document.getElementById('btn-mesh');
+  const btnOrig = document.getElementById('btn-orig');
+  const btnObsChecker = document.getElementById('btn-obs-checker');
+  const statusLine = document.getElementById('status-line');
+  const hudFps = document.getElementById('hud-fps');
+  const hudZoom = document.getElementById('hud-zoom');
+  const canvasTransform = document.getElementById('canvas-transform');
+
+  function setMouseFollow(on) { state.mouseFollow = on; btnMouse.classList.toggle('active', on); }
+  function setAutoDemo(on) {
+    state.autoDemo = on; state.demoTime = 0;
+    btnAutoDemo.classList.toggle('active', on);
+    document.querySelector('[data-motion="demo"]').classList.toggle('active', on);
+    if (on) setMouseFollow(false);
+  }
+  btnMouse.addEventListener('click', () => { if (state.autoDemo) setAutoDemo(false); setMouseFollow(!state.mouseFollow); });
+  btnAutoDemo.addEventListener('click', () => setAutoDemo(!state.autoDemo));
+  btnMesh.addEventListener('click', () => { state.showMesh = !state.showMesh; btnMesh.classList.toggle('active', state.showMesh); });
+  btnOrig.addEventListener('click', () => { state.origOverlay = !state.origOverlay; btnOrig.classList.toggle('active', state.origOverlay); });
+
+  const bgBtns = document.querySelectorAll('[data-bg]');
+  bgBtns.forEach(b => {
+    b.addEventListener('click', () => {
+      bgBtns.forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      state.bgMode = b.dataset.bg;
+      btnObsChecker.style.display = state.bgMode === 'transparent' ? 'inline-block' : 'none';
+      document.body.className = `bg-${state.bgMode}` + (state.bgMode === 'transparent' && !state.pureObs ? ' show-checker' : '');
+    });
+  });
+  btnObsChecker.addEventListener('click', () => {
+    state.pureObs = !state.pureObs;
+    btnObsChecker.classList.toggle('active', state.pureObs);
+    if (state.bgMode === 'transparent') document.body.classList.toggle('show-checker', !state.pureObs);
+  });
+
+  function applyViewTransform() {
+    canvasTransform.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+    hudZoom.textContent = `${Math.round(state.zoom * 100)}%`;
+  }
+  document.getElementById('btn-reset-view').addEventListener('click', () => {
+    state.zoom = 1.0; state.panX = 0; state.panY = 0; applyViewTransform();
+  });
+  document.getElementById('btn-reset-all').addEventListener('click', () => {
+    setAutoDemo(false); state.activeMotion = null;
+    Object.assign(TargetP, {
+      headX: 0, headY: 0, headZ: 0, eyeL: 1, eyeR: 1, gazeX: 0, gazeY: 0,
+      mouth: 0, blush: 0.15, bodyX: 0, bodyZ: 0, breath: 1, fg: 1,
+      phys: 1, pony: 1.15, strap: 1.20, ear: 1.10, wind: 0
+    });
+    document.querySelectorAll('#expr-grid .pill-btn').forEach(b => b.classList.toggle('active', b.dataset.expr === 'normal'));
+    setMouseFollow(true);
+  });
+  document.getElementById('btn-toggle-panels').addEventListener('click', (e) => {
+    const hidden = document.getElementById('app').classList.toggle('panels-hidden');
+    e.target.textContent = hidden ? '展开侧栏' : '隐藏侧栏';
+  });
+
+  const exprPresets = {
+    normal: { eyeL: 1.0, eyeR: 1.0, mouth: 0.0, blush: 0.15, headZ: 0.0 },
+    smile:  { eyeL: 0.0, eyeR: 0.0, mouth: 0.15, blush: 0.35, headZ: 0.15 },
+    shy:    { eyeL: 0.85, eyeR: 0.85, mouth: 0.0, blush: 0.95, headZ: -0.25 },
+    wink:   { eyeL: 0.0, eyeR: 1.0, mouth: 0.35, blush: 0.45, headZ: 0.22 },
+    happy:  { eyeL: 1.0, eyeR: 1.0, mouth: 0.95, blush: 0.40, headZ: 0.12 },
+    sleepy: { eyeL: 0.0, eyeR: 0.0, mouth: 0.0, blush: 0.25, headZ: -0.35 }
+  };
+  document.querySelectorAll('#expr-grid .pill-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#expr-grid .pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const preset = exprPresets[btn.dataset.expr];
+      if (preset) Object.assign(TargetP, preset);
+    });
+  });
+
+  function triggerMotion(name) {
+    if (name === 'demo') { setAutoDemo(!state.autoDemo); return; }
+    if (state.autoDemo) setAutoDemo(false);
+    state.activeMotion = name;
+    state.motionTime = 0;
+    state.motionDur = name === 'breeze' ? 2.6 : name === 'talk' ? 1.8 : 1.4;
+    if (name === 'bounce') state.springs.bounceY.v = -680;
+  }
+  document.querySelectorAll('#motion-grid .pill-btn').forEach(btn => {
+    btn.addEventListener('click', () => triggerMotion(btn.dataset.motion));
+  });
+
+  const stageWrap = document.getElementById('stage-wrap');
+  let isPanning = false, panStartX = 0, panStartY = 0;
+  stageWrap.addEventListener('contextmenu', e => e.preventDefault());
+  stageWrap.addEventListener('pointerdown', (e) => {
+    if (e.button === 2 || e.button === 1) {
+      isPanning = true; panStartX = e.clientX - state.panX; panStartY = e.clientY - state.panY;
+      stageWrap.classList.add('panning');
+    } else if (e.button === 0) {
+      triggerMotion('talk');
+    }
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (isPanning) {
+      state.panX = e.clientX - panStartX; state.panY = e.clientY - panStartY;
+      applyViewTransform(); return;
+    }
+    if (!state.mouseFollow) return;
+    const rect = glCanvas.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.42;
+    state.mouseNX = Math.max(-1, Math.min(1, (e.clientX - cx) / (rect.width * 0.72)));
+    state.mouseNY = Math.max(-1, Math.min(1, (e.clientY - cy) / (rect.height * 0.62)));
+  });
+  window.addEventListener('pointerup', () => { isPanning = false; stageWrap.classList.remove('panning'); });
+  stageWrap.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    state.zoom = Math.max(0.5, Math.min(2.6, state.zoom * (e.deltaY < 0 ? 1.09 : 0.92)));
+    applyViewTransform();
+  }, { passive: false });
+
+  // Single-layer fine-tune & export
+  const selLayer = document.getElementById('sel-layer');
+  const slLx = document.getElementById('sl-lx'), slLy = document.getElementById('sl-ly'), slLs = document.getElementById('sl-ls');
+  const vLx = document.getElementById('v-lx'), vLy = document.getElementById('v-ly'), vLs = document.getElementById('v-ls');
+
+  function syncLayerCalibUI() {
+    const l = state.config.layers.find(x => x.id === state.selectedLayerId);
+    if (!l) return;
+    slLx.value = l.x; slLy.value = l.y; slLs.value = l.scale;
+    vLx.textContent = `${l.x} px`; vLy.textContent = `${l.y} px`; vLs.textContent = Number(l.scale).toFixed(3);
+  }
+  selLayer.addEventListener('change', () => { state.selectedLayerId = selLayer.value; syncLayerCalibUI(); });
+  slLx.addEventListener('input', () => { const l = state.config.layers.find(x => x.id === state.selectedLayerId); if (l) { l.x = +slLx.value; vLx.textContent = `${l.x} px`; } });
+  slLy.addEventListener('input', () => { const l = state.config.layers.find(x => x.id === state.selectedLayerId); if (l) { l.y = +slLy.value; vLy.textContent = `${l.y} px`; } });
+  slLs.addEventListener('input', () => { const l = state.config.layers.find(x => x.id === state.selectedLayerId); if (l) { l.scale = +slLs.value; vLs.textContent = l.scale.toFixed(3); } });
+  document.getElementById('btn-reset-layer').addEventListener('click', () => {
+    const l = state.config.layers.find(x => x.id === state.selectedLayerId);
+    if (l) { l.x = 0; l.y = 0; l.scale = 1.0; syncLayerCalibUI(); }
+  });
+  document.getElementById('btn-export-json').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(state.config, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'rig_config.json'; a.click();
+    URL.revokeObjectURL(a.href);
+    statusLine.textContent = '已导出校准后的 rig_config.json';
+  });
+
+  // Built-in Video Recording
+  function pickMimeType() {
+    for (const m of ['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm']) {
+      if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
+    }
+    return '';
+  }
+
+  let canvasRecorder = null, canvasChunks = [], canvasRecStart = 0, canvasRecInterval = null;
+  const btnRecCanvas = document.getElementById('btn-rec-canvas');
+  btnRecCanvas.addEventListener('click', () => {
+    if (canvasRecorder && canvasRecorder.state === 'recording') { canvasRecorder.stop(); return; }
+    const stream = glCanvas.captureStream(60);
+    const mime = pickMimeType();
+    canvasChunks = [];
+    canvasRecorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 12000000 } : { videoBitsPerSecond: 12000000 });
+    canvasRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) canvasChunks.push(e.data); };
+    canvasRecorder.onstop = () => {
+      clearInterval(canvasRecInterval);
+      btnRecCanvas.classList.remove('recording'); btnRecCanvas.textContent = '● 录制角色';
+      const ext = (canvasRecorder.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
+      const blob = new Blob(canvasChunks, { type: canvasRecorder.mimeType || 'video/webm' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = `live2d_character_${Date.now()}.${ext}`; a.click(); URL.revokeObjectURL(a.href);
+      statusLine.textContent = `已导出角色视频 (.${ext}, ${(blob.size / 1048576).toFixed(1)} MB)`;
+    };
+    canvasRecorder.start(); canvasRecStart = Date.now();
+    btnRecCanvas.classList.add('recording');
+    canvasRecInterval = setInterval(() => {
+      btnRecCanvas.textContent = `■ 停止 (${Math.floor((Date.now() - canvasRecStart) / 1000)}s)`;
+    }, 250);
+    statusLine.textContent = '正在录制 60FPS 纯净角色视频...';
+  });
+
+  let screenRecorder = null, screenChunks = [], screenStream = null, screenRecStart = 0, screenRecInterval = null;
+  const btnRecScreen = document.getElementById('btn-rec-screen');
+  btnRecScreen.addEventListener('click', async () => {
+    if (screenRecorder && screenRecorder.state === 'recording') { screenRecorder.stop(); return; }
+    try {
+      screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60 }, audio: false, preferCurrentTab: true });
+      const mime = pickMimeType();
+      screenChunks = [];
+      screenRecorder = new MediaRecorder(screenStream, mime ? { mimeType: mime, videoBitsPerSecond: 14000000 } : { videoBitsPerSecond: 14000000 });
+      screenRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) screenChunks.push(e.data); };
+      screenRecorder.onstop = () => {
+        clearInterval(screenRecInterval);
+        if (screenStream) screenStream.getTracks().forEach(t => t.stop());
+        btnRecScreen.classList.remove('recording'); btnRecScreen.textContent = '● 录制界面';
+        const ext = (screenRecorder.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
+        const blob = new Blob(screenChunks, { type: screenRecorder.mimeType || 'video/webm' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+        a.download = `live2d_studio_demo_${Date.now()}.${ext}`; a.click(); URL.revokeObjectURL(a.href);
+        statusLine.textContent = `已导出完整界面视频 (.${ext}, ${(blob.size / 1048576).toFixed(1)} MB)`;
+      };
+      screenStream.getVideoTracks()[0].addEventListener('ended', () => {
+        if (screenRecorder && screenRecorder.state === 'recording') screenRecorder.stop();
+      });
+      screenRecorder.start(); screenRecStart = Date.now();
+      btnRecScreen.classList.add('recording');
+      screenRecInterval = setInterval(() => {
+        btnRecScreen.textContent = `■ 停止 (${Math.floor((Date.now() - screenRecStart) / 1000)}s)`;
+      }, 250);
+      statusLine.textContent = '正在录制完整三栏工作室界面...';
+    } catch (_) {
+      statusLine.textContent = '已取消界面录制';
+    }
+  });
+
+  // In-place fast 2D affine writer (zero array allocations per vertex!)
+  function fillAffineSlot(slot, px, py, tx, ty, rad, sx, sy) {
+    const bx = slot.baseX, by = slot.baseY, out = slot.posArr, n = slot.vCount;
+    const cos = rad === 0 ? 1 : Math.cos(rad);
+    const sin = rad === 0 ? 0 : Math.sin(rad);
+    const otx = px + tx, oty = py + ty;
+    for (let i = 0; i < n; i++) {
+      const dx = (bx[i] - px) * sx;
+      const dy = (by[i] - py) * sy;
+      out[i * 2]     = otx + dx * cos - dy * sin;
+      out[i * 2 + 1] = oty + dx * sin + dy * cos;
+    }
+  }
+
+  const layerLabels = {
+    '01_bg_sky': '黄昏天空背景',
+    '02_hair_ponytail': '高马尾 & 丝带',
+    '03_body_base': '躯干 & 机能外套',
+    '04_strap_right': '右侧长飘带',
+    '05_face_base': '脸部底座',
+    '06_earrings': '双耳粉钻耳坠',
+    '07_eyes_open': '双眼 (睁眼/闭眼)',
+    '08_mouth_closed': '嘴型 (闭口/说话)',
+    '09_hair_front': '前额刘海 & 发卡',
+    '10_arm_foreground': '前景伸出右手'
+  };
+
+  async function init() {
+    try {
+      const bust = `?v=${Date.now()}`;
+      const resp = await fetch('rig_config.json' + bust);
+      state.config = await resp.json();
+      state.config.layers.sort((a, b) => a.zIndex - b.zIndex);
+
+      // Pre-sort renderLayers ONCE: 05_face_base tucked BEHIND 03_body_base's black high collar
+      const orderMap = {
+        background: 1, ponytail: 2, face: 3, body: 4, strap: 5,
+        earrings: 6, eyes_open: 7, eyes_closed: 7.1,
+        mouth_closed: 8, mouth_open: 8.1, hair_front: 9, foreground: 10
+      };
+      state.renderLayers = state.config.layers.slice().sort(
+        (a, b) => (orderMap[a.role] ?? a.zIndex) - (orderMap[b.role] ?? b.zIndex)
+      );
+
+      state.blushObj = createBlushTexture();
+      state.collarShadowObj = createCollarShadowTexture();
+
+      const layerListEl = document.getElementById('layer-list');
+      let shownParts = 0;
+
+      for (const l of state.config.layers) {
+        state.visibility[l.id] = true;
+        if (!l.crop) l.crop = { x: 0, y: 0, w: W, h: H };
+
+        const opt = document.createElement('option');
+        opt.value = l.id; opt.textContent = `[z=${l.zIndex}] ${l.id}`;
+        selLayer.appendChild(opt);
+
+        if (l.id === '07_eyes_closed' || l.id === '08_mouth_open') continue;
+        shownParts++;
+        const row = document.createElement('label');
+        row.className = 'layer-item';
+        row.innerHTML = `
+          <span class="layer-item-left">
+            <input type="checkbox" checked data-layer="${l.id}" />
+            <span class="layer-name">${layerLabels[l.id] || l.id}</span>
+          </span>
+          <span class="layer-dim">${l.crop.w}×${l.crop.h}</span>
+        `;
+        row.querySelector('input').addEventListener('change', (e) => {
+          const vis = e.target.checked;
+          state.visibility[l.id] = vis;
+          if (l.id === '07_eyes_open') state.visibility['07_eyes_closed'] = vis;
+          if (l.id === '08_mouth_closed') state.visibility['08_mouth_open'] = vis;
+        });
+        layerListEl.appendChild(row);
+      }
+      document.getElementById('layer-count').textContent = `${shownParts} 部件`;
+      state.selectedLayerId = state.config.layers[0].id;
+      syncLayerCalibUI();
+
+      const promises = state.config.layers.map(async l => {
+        const img = await loadImage(l.file + bust);
+        state.textures[l.id] = createTexture(img);
+      });
+      promises.push(loadImage('original.png' + bust).then(img => {
+        state.origTex = createTexture(img);
+      }));
+
+      await Promise.all(promises);
+      statusLine.textContent = `已加载 ${state.config.layers.length} 张紧裁切纹理 (VRAM -76%) · 零分配 WebGL2 就绪`;
+      requestAnimationFrame(loop);
+    } catch (err) {
+      statusLine.textContent = '加载失败: ' + err.message;
+      console.error(err);
+    }
+  }
+
+  let lastTime = performance.now();
+  let fpsAccum = 0, fpsFrames = 0;
+  let lastUiSync = 0;
+
+  function loop(now) {
+    const rawDt = (now - lastTime) / 1000;
+    const dt = Math.min(0.033, Math.max(0.001, rawDt));
+    lastTime = now;
+    const t = now / 1000;
+
+    // FPS counter
+    fpsAccum += rawDt; fpsFrames++;
+    if (fpsAccum >= 0.35) {
+      hudFps.textContent = `${Math.round(fpsFrames / fpsAccum)} FPS`;
+      fpsAccum = 0; fpsFrames = 0;
+    }
+
+    // 1) Mouse follow targets (tight gaze coupling so eyes stay locked inside sockets)
+    if (state.mouseFollow) {
+      TargetP.headX = state.mouseNX;
+      TargetP.headY = state.mouseNY;
+      TargetP.headZ = state.mouseNX * 0.35;
+      TargetP.gazeX = state.mouseNX * 0.45;
+      TargetP.gazeY = state.mouseNY * 0.45;
+      TargetP.bodyX = state.mouseNX * 0.65;
+      TargetP.bodyZ = state.mouseNX * 0.45;
+    }
+
+    // 2) Auto Demo loop (disable whole-eye-socket panning to prevent eye-to-nose drift!)
+    let demoMeshFlash = false;
+    if (state.autoDemo) {
+      state.demoTime += dt;
+      const d = state.demoTime % 16.0;
+      TargetP.headX = Math.sin(d * 1.15) * 0.85;
+      TargetP.headY = Math.sin(d * 0.85 + 0.6) * 0.55;
+      TargetP.headZ = Math.sin(d * 1.15 - 0.5) * 0.45;
+      TargetP.bodyX = Math.sin(d * 1.15) * 0.55;
+      TargetP.bodyZ = Math.sin(d * 1.15) * 0.4;
+      TargetP.gazeX = 0.0;
+      TargetP.gazeY = 0.0;
+      if (d > 3.5 && d < 5.2) { TargetP.eyeL = 0.0; TargetP.eyeR = 1.0; TargetP.blush = 0.65; }
+      else { TargetP.eyeL = 1.0; TargetP.eyeR = 1.0; TargetP.blush = 0.20; }
+      TargetP.mouth = (d > 6.0 && d < 8.5) ? Math.max(0, Math.sin(d * 16) * 0.55 + 0.45) : 0.0;
+      TargetP.wind = (d > 9.0 && d < 12.2) ? Math.sin((d - 9.0) / 3.2 * Math.PI) * 1.25 : 0.0;
+      demoMeshFlash = (d > 12.5 && d < 14.5);
+    }
+
+    // 3) One-shot motions
+    let motionHeadX = 0, motionHeadY = 0, motionHeadZ = 0, motionMouth = 0, motionWind = 0;
+    if (state.activeMotion) {
+      state.motionTime += dt;
+      const mt = state.motionTime, progM = mt / state.motionDur;
+      if (progM >= 1.0) {
+        state.activeMotion = null;
+      } else {
+        const env = Math.sin(progM * Math.PI);
+        if (state.activeMotion === 'nod') motionHeadY = Math.sin(progM * Math.PI * 3.0) * 0.68 * env;
+        else if (state.activeMotion === 'tilt') {
+          motionHeadZ = Math.sin(progM * Math.PI * 2.0) * 0.85 * env;
+          motionHeadX = Math.sin(progM * Math.PI * 2.0) * 0.35 * env;
+        } else if (state.activeMotion === 'talk') {
+          motionMouth = Math.max(0, (Math.sin(mt * 18.0) * 0.5 + Math.sin(mt * 11.5) * 0.5 + 0.35) * env);
+        } else if (state.activeMotion === 'breeze') {
+          motionWind = Math.sin(progM * Math.PI) * 1.35;
+        }
+      }
+    }
+
+    // Smooth parameter interpolation
+    const lerp = 1 - Math.exp(-9.5 * dt);
+    state.prevHeadX = P.headX;
+    state.prevHeadY = P.headY;
+    for (const k in P) P[k] += (TargetP[k] - P[k]) * lerp;
+
+    // Throttle right-sidebar DOM updates to ~15Hz (huge CPU win on high-refresh monitors!)
+    if ((state.mouseFollow || state.autoDemo || state.activeMotion) && now - lastUiSync > 66) {
+      syncSlidersUI();
+      lastUiSync = now;
+    }
+
+    const effHeadX = Math.max(-1.2, Math.min(1.2, P.headX + motionHeadX));
+    const effHeadY = Math.max(-1.2, Math.min(1.2, P.headY + motionHeadY));
+    const effHeadZ = Math.max(-1.2, Math.min(1.2, P.headZ + motionHeadZ));
+    const effMouth = Math.max(0, Math.min(1, Math.max(P.mouth, motionMouth)));
+    const effWind  = P.wind + motionWind;
+
+    // =========================================================================
+    // Crisp Zero-Ghosting 70ms Blink Transition (1.0 -> 0.15 squish -> swap -> rebound)
+    // =========================================================================
+    if (state.blinkPhase === 0) {
+      state.blinkScale = 1.0;
+      state.blinkClosed = false;
+      state.nextBlinkIn -= dt;
+      if (state.nextBlinkIn <= 0) {
+        state.blinkPhase = 1;
+        state.blinkT = 0;
+        state.doubleBlink = Math.random() < 0.18;
+      }
+    } else if (state.blinkPhase === 1) {
+      // Closing phase: 70ms ease-in squish from 1.0 down to 0.15
+      state.blinkT += dt;
+      const u = Math.min(1, state.blinkT / 0.070);
+      state.blinkScale = 1.0 - 0.85 * (u * u);
+      state.blinkClosed = false;
+      if (u >= 1) { state.blinkPhase = 2; state.blinkT = 0; state.blinkClosed = true; }
+    } else if (state.blinkPhase === 2) {
+      // Closed hold: 45ms clean closed-eyelash texture (zero ghosting!)
+      state.blinkT += dt;
+      state.blinkScale = 0.15;
+      state.blinkClosed = true;
+      if (state.blinkT >= 0.045) { state.blinkPhase = 3; state.blinkT = 0; state.blinkClosed = false; }
+    } else if (state.blinkPhase === 3) {
+      // Opening phase: 85ms reverse elastic rebound (0.15 -> 1.05 -> 1.00)
+      state.blinkT += dt;
+      const u = Math.min(1, state.blinkT / 0.085);
+      // Ease-out back curve for natural eyelid rebound
+      const c1 = 1.45, c3 = c1 + 1;
+      const eased = 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+      state.blinkScale = 0.15 + 0.85 * eased;
+      state.blinkClosed = false;
+      if (u >= 1) {
+        state.blinkScale = 1.0;
+        state.blinkPhase = 0;
+        if (state.doubleBlink) { state.doubleBlink = false; state.nextBlinkIn = 0.12; }
+        else { state.nextBlinkIn = 2.5 + Math.random() * 1.5; }
+      }
+    }
+
+    // Per-eye final state (mutually exclusive open vs closed -> ZERO double-image ghosting!)
+    const eyeStateL = {
+      closed: state.blinkClosed || P.eyeL <= 0.15,
+      scaleY: state.blinkClosed ? 0.15 : Math.max(0.15, P.eyeL * state.blinkScale)
+    };
+    const eyeStateR = {
+      closed: state.blinkClosed || P.eyeR <= 0.15,
+      scaleY: state.blinkClosed ? 0.15 : Math.max(0.15, P.eyeR * state.blinkScale)
+    };
+
+    // Physics velocities & bounce
+    const velX = (P.headX - state.prevHeadX) / dt;
+    const velY = (P.headY - state.prevHeadY) / dt;
+    const bounceY = state.springs.bounceY.step(0, 0, dt, P.phys);
+    const bounceVelY = (bounceY - state.prevBounceY) / dt;
+    state.prevBounceY = bounceY;
+
+    const breathWave = Math.sin(t * 2.1) * P.breath;
+    const idleBreeze = (Math.sin(t * 1.35) * 0.16 + Math.sin(t * 2.6 + 1.1) * 0.08) + effWind * 0.92;
+
+    // 4 independent second-order springs (reinforced ponytail & right strap tail response)
+    const ps = P.phys;
+    const sPony1  = state.springs.ponytail.step(idleBreeze - effHeadX * 0.32, (-velX * 6.8 + bounceVelY * 0.011) * ps, dt, ps);
+    const sPony2  = state.springs.ponytail2.step(sPony1 * 1.25 + idleBreeze * 0.65, -velX * 4.8 * ps, dt, ps);
+    const sFront  = state.springs.hairFront.step(idleBreeze * 0.48 - effHeadX * 0.20, (-velX * 3.6 + bounceVelY * 0.006) * ps, dt, ps);
+    const sStrap1 = state.springs.strap.step(idleBreeze * 1.35 - effHeadX * 0.42, (-velX * 8.2 + velY * 2.2 + bounceVelY * 0.015) * ps, dt, ps);
+    const sStrap2 = state.springs.strap2.step(sStrap1 * 1.32, -velX * 5.6 * ps, dt, ps);
+    const sEar    = state.springs.earrings.step(-effHeadX * 0.35 + idleBreeze * 0.42, (-velX * 10.5 - effHeadZ * 4.5) * ps, dt, ps);
+
+    // Clear WebGL2 framebuffer
+    gl.viewport(0, 0, W, H);
+    if (state.bgMode === 'black') gl.clearColor(0, 0, 0, 1);
+    else if (state.bgMode === 'green') gl.clearColor(0, 1, 0, 1);
+    else gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    boundTex = null;
+
+    // Only activate & clear 2D debug overlay canvas when wireframe/pivots are actually visible!
+    const showWire = state.showMesh || demoMeshFlash;
+    if (showWire !== state.lastWireOn) {
+      dbgCanvas.style.display = showWire ? 'block' : 'none';
+      state.lastWireOn = showWire;
+    }
+    if (showWire) dbgCtx.clearRect(0, 0, W, H);
+
+    // Buried Neck Pivot inside black high collar: (405, 376)
+    const headPivot = state.config.headGroup;
+    const hpx = headPivot.pivotX, hpy = headPivot.pivotY;
+    const bodyTx = P.bodyX * 14;
+    const bodyTy = effHeadY * 5.5 + breathWave * 3.0 + bounceY * 0.14;
+    const bodyRot = P.bodyZ * 0.052;
+
+    // Head tightly rooted inside collar (zero neck detachment!)
+    const headTx = bodyTx + effHeadX * 6.5;
+    const headTy = bodyTy + effHeadY * 4.0 + breathWave * 0.9 + bounceY * 0.04;
+    const headRot = bodyRot + effHeadZ * 0.145 + effHeadX * 0.062;
+    const hCos = Math.cos(headRot), hSin = Math.sin(headRot);
+
+    // Unified 2.5D rigid facial-plane micro-deformation (skew + subtle foreshortening)
+    // Shared identically by face_base + blush + eyes + mouth so features NEVER slide off the nose!
+    const fcx = 452, fcy = 215;
+    const hScaleX = 1.0 - Math.abs(effHeadX) * 0.022;
+    const hScaleY = 1.0 - Math.abs(effHeadY) * 0.014;
+    const hSkewX  = effHeadX * 0.018;
+    const hSkewY  = effHeadX * 0.024 + effHeadY * 0.010;
+
+    // Strictly clamped micro-offsets (<= +-1.5px max!) for eyes & mouth relative to face_base
+    const clamp15 = v => (v < -1.5 ? -1.5 : v > 1.5 ? 1.5 : v);
+    const eyeOffX   = clamp15(effHeadX * 0.45 + P.gazeX * 1.05);
+    const eyeOffY   = clamp15(effHeadY * 0.35 + P.gazeY * 0.95);
+    const mouthOffX = clamp15(effHeadX * 0.40);
+    const mouthOffY = clamp15(effHeadY * 0.30);
+    const blushOffX = clamp15(effHeadX * 0.35);
+    const blushOffY = clamp15(effHeadY * 0.25);
+
+    // Helper: write rigid deformed head-plane coordinates into a pre-allocated MeshSlot (zero alloc)
+    function fillHeadPlaneSlot(slot, offX, offY, lx, ly, ls, squishCy, squishY) {
+      const bx = slot.baseX, by = slot.baseY, out = slot.posArr, n = slot.vCount;
+      const otx = hpx + headTx + lx, oty = hpy + headTy + ly;
+      const hasSquish = squishY !== 1.0;
+      for (let i = 0; i < n; i++) {
+        const sx = bx[i] + offX;
+        const sy = (hasSquish ? (squishCy + (by[i] - squishCy) * squishY) : by[i]) + offY;
+        // Subtle 2.5D facial-plane skew & foreshortening around face center
+        const rfx = sx - fcx, rfy = sy - fcy;
+        const fx = fcx + rfx * hScaleX + rfy * hSkewX;
+        const fy = fcy + rfy * hScaleY + rfx * hSkewY;
+        // Rotate around buried neck pivot inside black high collar
+        const dx = (fx - hpx) * ls, dy = (fy - hpy) * ls;
+        out[i * 2]     = otx + dx * hCos - dy * hSin;
+        out[i * 2 + 1] = oty + dx * hSin + dy * hCos;
+      }
+    }
+
+    const fullRect = { x: 0, y: 0, w: W, h: H };
+
+    for (let li = 0; li < state.renderLayers.length; li++) {
+      const layer = state.renderLayers[li];
+      if (!state.visibility[layer.id]) continue;
+      const tex = state.textures[layer.id];
+      if (!tex) continue;
+      if (layer.role === 'background' && state.bgMode !== 'sky') continue;
+
+      const crop = layer.crop;
+      const lx = layer.x, ly = layer.y, ls = layer.scale;
+      const px = layer.pivotX, py = layer.pivotY;
+
+      if (layer.role === 'background') {
+        const slot = getMeshSlot('bg', fullRect, crop, 1, 1);
+        fillAffineSlot(slot, px, py, -effHeadX * 22 + lx, -effHeadY * 14 + ly, 0, 1.07 * ls, 1.07 * ls);
+        drawMeshSlot(slot, tex, 1.0, false);
+      }
+      else if (layer.role === 'ponytail') {
+        // Back hair lags subtly behind face for clear 2.5D depth differential + reinforced tail spring!
+        const slot = getMeshSlot('ponytail', crop, crop, 6, 12);
+        const bx = slot.baseX, by = slot.baseY, out = slot.posArr, n = slot.vCount;
+        const ponyAmp = P.pony * ps;
+        const cos = Math.cos(headRot * 0.78), sin = Math.sin(headRot * 0.78);
+        const otx = hpx + headTx * 0.76 - effHeadX * 3.5 + lx, oty = hpy + headTy * 0.78 - effHeadY * 2.0 + ly;
+        for (let i = 0; i < n; i++) {
+          const x = bx[i], y = by[i];
+          const dy = y > py ? (y - py) : 0;
+          const dist = Math.hypot(x - px, dy) / 740;
+          const dClamped = dist < 1.3 ? dist : 1.3;
+          const w1 = Math.pow(dClamped, 1.5);
+          const w2 = Math.pow(dClamped, 2.35);
+          const swayX = (sPony1 * 56 * w1 + sPony2 * 44 * w2) * ponyAmp;
+          const swayY = Math.abs(sPony1) * 14 * w2 * ponyAmp;
+          const dx = (x + swayX - hpx) * ls;
+          const dy2 = (y + swayY - hpy) * ls;
+          out[i * 2]     = otx + dx * cos - dy2 * sin;
+          out[i * 2 + 1] = oty + dx * sin + dy2 * cos;
+        }
+        drawMeshSlot(slot, tex, 1.0, showWire);
+      }
+      else if (layer.role === 'face') {
+        // Rigid facial subgroup base (uses unified 2.5D skew + foreshortening, buried behind black high collar)
+        const slot = getMeshSlot('face', crop, crop, 1, 1);
+        fillHeadPlaneSlot(slot, 0, 0, lx, ly, ls, 0, 1.0);
+        drawMeshSlot(slot, tex, 1.0, false);
+
+        if (P.blush > 0.01 && state.blushObj) {
+          const bSlot = getMeshSlot('blush', state.blushObj.crop, state.blushObj.crop, 1, 1);
+          fillHeadPlaneSlot(bSlot, blushOffX, blushOffY, lx, ly, ls, 0, 1.0);
+          drawMeshSlot(bSlot, state.blushObj.tex, P.blush * 0.9, false);
+        }
+      }
+      else if (layer.role === 'body') {
+        const slot = getMeshSlot('body', crop, crop, 1, 1);
+        fillAffineSlot(slot, px, py, bodyTx + lx, bodyTy + ly, bodyRot, ls, ls * (1 + breathWave * 0.005));
+        drawMeshSlot(slot, tex, 1.0, false);
+
+        if (state.collarShadowObj) {
+          const csSlot = getMeshSlot('collarShadow', state.collarShadowObj.crop, state.collarShadowObj.crop, 1, 1);
+          const shX = bodyTx + effHeadX * 4.5 + effHeadZ * 3.5 + lx;
+          const shY = bodyTy + effHeadY * 3.2 + ly;
+          const shAlpha = Math.max(0.45, Math.min(1.0, 0.78 + effHeadY * 0.18 + effHeadX * 0.14));
+          fillAffineSlot(csSlot, px, py, shX, shY, bodyRot, ls, ls);
+          drawMeshSlot(csSlot, state.collarShadowObj.tex, shAlpha, false);
+        }
+      }
+      else if (layer.role === 'strap') {
+        const slot = getMeshSlot('strap', crop, crop, 4, 10);
+        const bx = slot.baseX, by = slot.baseY, out = slot.posArr, n = slot.vCount;
+        const strapAmp = P.strap * ps;
+        const denom = Math.max(1, (crop.y + crop.h - py));
+        const cos = Math.cos(bodyRot), sin = Math.sin(bodyRot);
+        const otx = 432 + bodyTx + lx, oty = 760 + bodyTy + ly;
+        for (let i = 0; i < n; i++) {
+          const x = bx[i], y = by[i];
+          const tLen = y > py ? (y - py) / denom : 0;
+          const w1 = Math.pow(tLen, 1.38);
+          const w2 = Math.pow(tLen, 2.2);
+          const whipX = (sStrap1 * 64 * w1 + sStrap2 * 48 * w2) * strapAmp;
+          const whipY = -Math.abs(sStrap1) * 12 * w2 * strapAmp;
+          const dx = (x + whipX - 432) * ls;
+          const dy = (y + whipY - 760) * ls;
+          out[i * 2]     = otx + dx * cos - dy * sin;
+          out[i * 2 + 1] = oty + dx * sin + dy * cos;
+        }
+        drawMeshSlot(slot, tex, 1.0, showWire);
+      }
+      else if (layer.role === 'earrings') {
+        const subs = layer.subPivots || [{ x: px, y: py, splitMinX: crop.x, splitMaxX: crop.x + crop.w }];
+        const pendAngle = sEar * 0.27 * P.ear * ps;
+        const pCos = Math.cos(pendAngle), pSin = Math.sin(pendAngle);
+        const otx = hpx + headTx + lx, oty = hpy + headTy + ly;
+        for (let si = 0; si < subs.length; si++) {
+          const sp = subs[si];
+          const x0 = Math.max(crop.x, sp.splitMinX ?? crop.x);
+          const x1 = Math.min(crop.x + crop.w, sp.splitMaxX ?? (crop.x + crop.w));
+          const subRect = { x: x0, y: crop.y, w: x1 - x0, h: crop.h };
+          const slot = getMeshSlot(`ear_${si}`, subRect, crop, 1, 1);
+          const bx = slot.baseX, by = slot.baseY, out = slot.posArr, n = slot.vCount;
+          for (let i = 0; i < n; i++) {
+            const edx = bx[i] - sp.x, edy = by[i] - sp.y;
+            const px1 = sp.x + edx * pCos - edy * pSin;
+            const py1 = sp.y + edx * pSin + edy * pCos;
+            const rfx = px1 - fcx, rfy = py1 - fcy;
+            const fx = fcx + rfx * hScaleX + rfy * hSkewX;
+            const fy = fcy + rfy * hScaleY + rfx * hSkewY;
+            const dx = (fx - hpx) * ls, dy = (fy - hpy) * ls;
+            out[i * 2]     = otx + dx * hCos - dy * hSin;
+            out[i * 2 + 1] = oty + dx * hSin + dy * hCos;
+          }
+          drawMeshSlot(slot, tex, 1.0, showWire);
+        }
+      }
+      else if (layer.role === 'eyes_open') {
+        // Locked strictly to face_base (<= +-1.5px micro-shift) + unified 2.5D head skew + 70ms blink squish!
+        const splitX = 491;
+        const leftRect  = { x: crop.x, y: crop.y, w: splitX - crop.x, h: crop.h };
+        const rightRect = { x: splitX, y: crop.y, w: (crop.x + crop.w) - splitX, h: crop.h };
+        const parts = [
+          { key: 'eyeL_open', rect: leftRect,  st: eyeStateL, cy: 168 },
+          { key: 'eyeR_open', rect: rightRect, st: eyeStateR, cy: 204 }
+        ];
+        for (let pi = 0; pi < 2; pi++) {
+          const ep = parts[pi];
+          if (ep.st.closed) continue;
+          const slot = getMeshSlot(ep.key, ep.rect, crop, 1, 1);
+          fillHeadPlaneSlot(slot, eyeOffX, eyeOffY, lx, ly, ls, ep.cy, ep.st.scaleY);
+          drawMeshSlot(slot, tex, 1.0, false);
+        }
+      }
+      else if (layer.role === 'eyes_closed') {
+        const splitX = 491;
+        const leftRect  = { x: crop.x, y: crop.y, w: splitX - crop.x, h: crop.h };
+        const rightRect = { x: splitX, y: crop.y, w: (crop.x + crop.w) - splitX, h: crop.h };
+        const parts = [
+          { key: 'eyeL_closed', rect: leftRect,  st: eyeStateL },
+          { key: 'eyeR_closed', rect: rightRect, st: eyeStateR }
+        ];
+        for (let pi = 0; pi < 2; pi++) {
+          const ep = parts[pi];
+          if (!ep.st.closed) continue;
+          const slot = getMeshSlot(ep.key, ep.rect, crop, 1, 1);
+          fillHeadPlaneSlot(slot, eyeOffX * 0.5, eyeOffY * 0.5, lx, ly, ls, 0, 1.0);
+          drawMeshSlot(slot, tex, 1.0, false);
+        }
+      }
+      else if (layer.role === 'mouth_closed') {
+        if (effMouth < 0.35) {
+          const slot = getMeshSlot('mouth_closed', crop, crop, 1, 1);
+          fillHeadPlaneSlot(slot, mouthOffX, mouthOffY, lx, ly, ls, 0, 1.0);
+          drawMeshSlot(slot, tex, 1.0, false);
+        }
+      }
+      else if (layer.role === 'mouth_open') {
+        if (effMouth >= 0.35) {
+          const slot = getMeshSlot('mouth_open', crop, crop, 1, 1);
+          const openScaleY = 0.55 + 0.55 * effMouth;
+          fillHeadPlaneSlot(slot, mouthOffX, mouthOffY, lx, ly, ls, 250, openScaleY);
+          drawMeshSlot(slot, tex, 1.0, false);
+        }
+      }
+      else if (layer.role === 'hair_front') {
+        // Front hair inherits unified head skew + adds front-plane 2.5D depth parallax & spring sway!
+        const slot = getMeshSlot('hair_front', crop, crop, 6, 10);
+        const bx = slot.baseX, by = slot.baseY, out = slot.posArr, n = slot.vCount;
+        const anchorY = 18;
+        const denom = Math.max(1, (crop.y + crop.h - anchorY));
+        const hairShiftX = effHeadX * 8.0, hairShiftY = effHeadY * 4.2;
+        const otx = hpx + headTx + lx, oty = hpy + headTy + ly;
+        for (let i = 0; i < n; i++) {
+          const x = bx[i], y = by[i];
+          const tLen = y > anchorY ? (y - anchorY) / denom : 0;
+          const wP = Math.min(1.0, Math.pow(tLen, 0.85));
+          const wS = Math.pow(tLen, 1.75);
+          const swayX = sFront * 28 * wS * ps;
+          const swayY = Math.abs(sFront) * 4.5 * wS * ps;
+          const sx = x + hairShiftX * wP + swayX;
+          const sy = y + hairShiftY * wP + swayY;
+          const rfx = sx - fcx, rfy = sy - fcy;
+          const fx = fcx + rfx * hScaleX + rfy * hSkewX;
+          const fy = fcy + rfy * hScaleY + rfx * hSkewY;
+          const dx = (fx - hpx) * ls, dy = (fy - hpy) * ls;
+          out[i * 2]     = otx + dx * hCos - dy * hSin;
+          out[i * 2 + 1] = oty + dx * hSin + dy * hCos;
+        }
+        drawMeshSlot(slot, tex, 1.0, showWire);
+      }
+      else if (layer.role === 'foreground') {
+        // Pinned directly at right shoulder cuff (292, 475):
+        // Minimal horizontal slip (no skating!), strong foreground 2.5D via shoulder-anchored rotation + scale!
+        const slot = getMeshSlot('foreground', crop, crop, 1, 1);
+        const fg = P.fg;
+        const fgTx = bodyTx + effHeadX * 6.5 * fg + lx;
+        const fgTy = bodyTy + effHeadY * 5.0 * fg + breathWave * 1.6 + bounceY * 0.05 + ly;
+        const fgRot = bodyRot - effHeadX * 0.105 * fg + effHeadY * 0.032 * fg + breathWave * 0.014;
+        const fgScale = (1.0 + breathWave * 0.018 - effHeadY * 0.045 * fg + Math.abs(effHeadX) * 0.022 * fg) * ls;
+        fillAffineSlot(slot, px, py, fgTx, fgTy, fgRot, fgScale, fgScale);
+        drawMeshSlot(slot, tex, 1.0, false);
+      }
+    }
+
+    // Optional 50% original.png overlay
+    if (state.origOverlay && state.origTex) {
+      const oSlot = getMeshSlot('origOverlay', fullRect, fullRect, 1, 1);
+      drawMeshSlot(oSlot, state.origTex, 0.5, false);
+    }
+
+    // Optional Pivot Overlay
+    if (showWire) {
+      const drawPin = (x, y, label, color) => {
+        dbgCtx.fillStyle = color; dbgCtx.strokeStyle = '#000'; dbgCtx.lineWidth = 2;
+        dbgCtx.beginPath(); dbgCtx.arc(x, y, 7, 0, Math.PI * 2); dbgCtx.fill(); dbgCtx.stroke();
+        dbgCtx.font = 'bold 13px sans-serif'; dbgCtx.fillStyle = '#fff';
+        dbgCtx.strokeText(label, x + 10, y + 4); dbgCtx.fillText(label, x + 10, y + 4);
+      };
+      drawPin(hpx + headTx, hpy + headTy, 'Head Group (埋入高领)', '#34d399');
+      const pony = state.config.layers.find(l => l.id === '02_hair_ponytail');
+      if (pony) drawPin(pony.pivotX + headTx * 0.85, pony.pivotY + headTy * 0.85, 'Ponytail 发结', '#f45ca8');
+      const strap = state.config.layers.find(l => l.id === '04_strap_right');
+      if (strap) drawPin(strap.pivotX + bodyTx, strap.pivotY + bodyTy, 'Strap 袖口', '#fbbf24');
+      const ear = state.config.layers.find(l => l.id === '06_earrings');
+      if (ear && ear.subPivots) {
+        ear.subPivots.forEach((sp, idx) => drawPin(sp.x + headTx, sp.y + headTy, `Earring ${idx + 1}`, '#60a5fa'));
+      }
+      const arm = state.config.layers.find(l => l.id === '10_arm_foreground');
+      if (arm) drawPin(arm.pivotX + bodyTx + effHeadX * 6.5 * P.fg, arm.pivotY + bodyTy + effHeadY * 5.0 * P.fg, 'Arm 锁死右肩袖口', '#c084fc');
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
